@@ -23,7 +23,7 @@ init(){
     py twenty.py ;;
   inventory)
     if [[ ! -s .local/runtime/inventory ]]; then
-      dc run --rm --no-deps stock invoke update
+      dc run --rm --no-deps stock sh -ec 'cd src/backend/InvenTree && python3 manage.py migrate --noinput && python3 manage.py collectstatic --noinput'
       waitup stock
       py bootstrap.py stock
     fi
@@ -51,6 +51,7 @@ start(){
   for step in twenty inventory chat invoice automation; do echo "Starting $step"; init "$step"; done
   waitup
   dc exec -T orders python -B -c 'import app; assert len(app.balance())==25;app.api(app.cw+"/inboxes");app.api(app.inv+"clients?per_page=1");app.gql("{people(first:1){edges{node{id}}}}");app.api(app.ap+"flags")'
+  py samples.py
   echo 'Kitchen http://localhost:18040 | Activepieces :18096 | Twenty :13000 | Chatwoot :13001 | Invoice Ninja :13002 | InvenTree http://127.0.0.1:13003'
   echo 'Local credentials are in .local/*-password. See README.md for usernames.'
 }

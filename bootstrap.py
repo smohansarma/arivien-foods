@@ -35,7 +35,7 @@ if created:
  user.save()
 loc=StockLocation.objects.get_or_create(name='Food demo kitchen')[0]
 ids={}
-for name,n,unit in [('rice',10000,'g'),('chicken',5000,'g'),('oil',2000,'ml'),('spices',1000,'g'),('cola',18,'pcs')]:
+for name,n,unit in [('rice',10000,'g'),('chicken',5000,'g'),('oil',2000,'ml'),('spices',1000,'g'),('cola',19,'pcs')]:
  part,new=Part.objects.get_or_create(name='Food demo '+name,defaults={'description':'Demo kitchen '+name,'units':unit,'active':True,'component':True})
  obj=StockItem.objects.filter(part=part,location=loc).first()
  if new: obj=StockItem.objects.create(part=part,location=loc,quantity=n)

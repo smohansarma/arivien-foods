@@ -36,7 +36,7 @@ def provision():
     if not (root/'activated').exists():
         gql('mutation{activateWorkspace(data:{displayName:"Arivien Foods"}){id}}',token)
         (root/'activated').touch()
-    roles=gql('{roles{id label}}',token)
+    roles=gql('{getRoles{id label}}',token)
     role=next(x['id'] for x in roles if x['label']=='Admin')
     expires=(datetime.now(timezone.utc)+timedelta(days=365)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
     api=gql('mutation{createApiKey(input:{name:"Food Delivery Integration",roleId:"'+role+'",expiresAt:"'+expires+'"}){id}}',token)

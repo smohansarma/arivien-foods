@@ -4,13 +4,13 @@ A local cash-on-delivery demo. The kitchen dashboard opens a Chatwoot conversati
 
 ## Start on Linux
 
-Use Docker Engine with Docker Compose v2.30 or later, Bash, flock, Python 3.10+ with venv, and an internet connection for the initial downloads. Allow roughly 8 GiB of available memory and several minutes for database migrations. The scripts use installed Python requests or install it in a local virtual environment. Run from the repository root as your normal Docker-enabled user.
+Use Docker Engine with Docker Compose v2.30 or later, Bash, flock, Python 3.10+ with venv, and an internet connection for the initial downloads. Allow roughly 8 GiB of available memory and time for database migrations, static asset preparation and connector downloads. On a busy laptop, allow 30 minutes or longer for first launch. The scripts use installed Python requests or install it in a local virtual environment. Run from the repository root as your normal Docker-enabled user.
 
 ```bash
 ./start.sh
 ```
 
-The script generates credentials, prepares databases, configures the apps and checks their APIs. The first installation seeds 10 recipes, 25 stock items and three suppliers. Restarting keeps your data. This is a local demo with privileged accounts, synthetic records and an unauthenticated dashboard. Never publish the ports, expose the webhooks publicly or use real customer data.
+The script generates credentials, prepares databases, configures the apps and checks their APIs. The first installation seeds 10 recipes, 25 stock items, three suppliers and three synthetic orders (delivered, unavailable and cancelled). Restarting keeps your data. This is a local demo with privileged accounts, synthetic records and an unauthenticated dashboard. Never publish the ports, expose the webhooks publicly or use real customer data.
 
 | Application | Local address | User | File in .local/ |
 |---|---|---|---|
@@ -34,6 +34,8 @@ Use a separate browser profile if another installation runs on localhost. Keep t
 Cash and courier assignment are simulated. Activepieces uses an in-memory queue. If interrupted, compare payment, invoice and stock history before retrying. A timeout can occur after an external write.
 
 ## Commands
+
+See [testing and release checks](docs/TESTING.md) for test scope and recovery.
 
 - ./status.sh and ./monitor.sh show this project only. Add --no-stream to monitor for a snapshot.
 - ./stop.sh and ./restart.sh retain volumes. Automatic restart is off.

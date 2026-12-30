@@ -1,9 +1,17 @@
 from bootstrap import *
+import time
 base='http://127.0.0.1:18096/api/v1/'
 def read(n):return (priv/n).read_text().strip()
 project=read('project')
 def call(path,body=None):
  r=requests.request('POST' if body else 'GET',base+path,headers={'Authorization':'Bearer '+read('ap-token')},json=body,timeout=80)
+ if path.startswith('pieces/'):
+  # A fresh install reports HTTP health while the catalog is still syncing.
+  for attempt in range(90):
+   if r.status_code != 404: break
+   if attempt%6==0: print('Waiting for Activepieces catalog',flush=True)
+   time.sleep(5)
+   r=requests.get(base+path,headers={'Authorization':'Bearer '+read('ap-token')},timeout=40)
  if not r.ok:
   print('Activepieces API failed',r.status_code);raise SystemExit(1)
  return r.json()
@@ -31,3 +39,5 @@ if __name__=='__main__':
  for typ,req in [('IMPORT_FLOW',spec),('LOCK_AND_PUBLISH',{'status':'ENABLED'})]:
   f=call('flows/'+id,dict(type=typ,request=req))
   print(typ,f.get('status'),f.get('version',{}).get('valid'))
+
+ if f.get('status')!='ENABLED':raise RuntimeError('Flow did not publish')
