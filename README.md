@@ -2,11 +2,15 @@
 
 A local cash-on-delivery demo. The kitchen dashboard opens a Chatwoot conversation and sends an event to Activepieces. Its HTTP action calls the order service, which persists state in SQLite, checks InvenTree, creates an Invoice Ninja bill and updates Twenty CRM.
 
+**Private testing preview.** Fresh startup passed. The [validation checkpoint](docs/VALIDATION.md) covers 200 of 500 live scenarios.
+
 ## Start on Linux
 
 Use Docker Engine with Docker Compose v2.30 or later, Bash, flock, Python 3.10+ with venv, and an internet connection for the initial downloads. Allow roughly 8 GiB of available memory and time for database migrations, static asset preparation and connector downloads. On a busy laptop, allow 30 minutes or longer for first launch. The scripts use installed Python requests or install it in a local virtual environment. Run from the repository root as your normal Docker-enabled user.
 
 ```bash
+git clone https://github.com/smohansarma/arivien-foods.git
+cd arivien-foods
 ./start.sh
 ```
 
