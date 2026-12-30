@@ -4,6 +4,8 @@ import argparse
 import concurrent.futures
 import csv
 import json
+import os
+PROJECT="arivien-foods-release" if os.getenv("ARIVIEN_RELEASE_TEST")=="1" else "arivien-foods"
 import math
 import subprocess
 import sys
@@ -55,10 +57,10 @@ def sample_resources(stage_label):
         )
         containers = {}
         for line in stats_out.strip().splitlines():
-            if not line.startswith("arivien-foods-"):
+            if not line.startswith(PROJECT+"-"):
                 continue
             name, cpu, mem_usage, mem_perc = line.split("|", 3)
-            containers[name.replace("arivien-foods-", "").replace("-1", "")] = {
+            containers[name.replace(PROJECT+"-", "").replace("-1", "")] = {
                 "cpu_pct": float(cpu.rstrip("%") or 0),
                 "mem_usage": mem_usage.strip(),
                 "mem_pct": float(mem_perc.rstrip("%") or 0),
@@ -270,7 +272,7 @@ for k, qty in to_add.items():
 res = app.api(app.stock + 'add/', {{'items': items, 'notes': 'QA500-REPLENISH'}})
 print('OK:' + json.dumps(res)[:300])
 """
-        out = subprocess.check_output(["docker", "exec", "arivien-foods-orders-1", "python", "-c", script], text=True, timeout=60)
+        out = subprocess.check_output(["docker", "exec", PROJECT+"-orders-1", "python", "-c", script], text=True, timeout=60)
         print("InvenTree add response:", out.strip())
 
     code, after = api_get("/stock", stage="setup", op="GET /stock")
@@ -714,7 +716,7 @@ def run_customer(c, stage, workers):
                     errors.append(err)
                 else:
                     try:
-                        docker_cmd("pause", "arivien-foods-tw-server-1")
+                        docker_cmd("pause", PROJECT+"-tw-server-1")
                         # Confirm during CRM outage — app should gracefully set crm='Pending · ...' and still Confirm!
                         o2, _, err = do_action_and_wait(c["order_id"], "Confirm", stage, 1, max_wait=90)
                         if err:
@@ -723,7 +725,7 @@ def run_customer(c, stage, workers):
                             notes.append(f"crm_graceful_degrade:{o2.get('crm')}")
                         o = o2 or o
                     finally:
-                        docker_cmd("unpause", "arivien-foods-tw-server-1")
+                        docker_cmd("unpause", PROJECT+"-tw-server-1")
                         wait_service_healthy("http://127.0.0.1:13000/healthz", timeout=60)
                     # Recover via Sync CRM
                     o3, _, err = do_action_and_wait(c["order_id"], "Sync CRM", stage, 1)
@@ -743,12 +745,12 @@ def run_customer(c, stage, workers):
                         errors.append(f"Confirm:{err}")
                     else:
                         try:
-                            docker_cmd("pause", "arivien-foods-stock-1")
+                            docker_cmd("pause", PROJECT+"-stock-1")
                             o2, _, err2 = do_action_and_wait(c["order_id"], "Prepare", stage, 1, max_wait=90)
                             notes.append(f"stock_outage_captured:{err2}")
                             o = o2 or o
                         finally:
-                            docker_cmd("unpause", "arivien-foods-stock-1")
+                            docker_cmd("unpause", PROJECT+"-stock-1")
                             wait_service_healthy("http://127.0.0.1:13003/api/", timeout=60, host_header="127.0.0.1:13003")
                         if o.get("error"):
                             o3, _, err3 = do_action_and_wait(c["order_id"], "Retry", stage, 1, max_wait=90)
@@ -765,12 +767,12 @@ def run_customer(c, stage, workers):
                     errors.append(err)
                 else:
                     try:
-                        docker_cmd("pause", "arivien-foods-in-app-1")
+                        docker_cmd("pause", PROJECT+"-in-app-1")
                         o2, _, err2 = do_action_and_wait(c["order_id"], "Confirm", stage, 1, max_wait=90)
                         notes.append(f"invoice_outage_captured:{err2};held={o2.get('held') if o2 else None}")
                         o = o2 or o
                     finally:
-                        docker_cmd("unpause", "arivien-foods-in-app-1")
+                        docker_cmd("unpause", PROJECT+"-in-app-1")
                         wait_service_healthy("http://127.0.0.1:13002/health", timeout=60)
                     if o.get("error"):
                         o3, _, err3 = do_action_and_wait(c["order_id"], "Retry", stage, 1, max_wait=90)

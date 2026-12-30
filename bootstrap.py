@@ -3,7 +3,7 @@ from pathlib import Path
 os.umask(0o077)
 priv=Path('.local').resolve()
 def run(*args,stdin=None):
- return subprocess.check_output(['docker','compose','-p','arivien-foods','exec','-T',*args],text=True,input=stdin).strip()
+ return subprocess.check_output(['docker','compose','-p',('arivien-foods-release' if os.getenv('ARIVIEN_RELEASE_TEST')=='1' else 'arivien-foods'),'exec','-T',*args],text=True,input=stdin).strip()
 def save(n,v):
  assert v
  (priv/n).write_text(str(v))

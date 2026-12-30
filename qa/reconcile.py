@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Independent cross-application reconciliation for Arivien Foods QA500 dataset."""
 import json
+import os
+PROJECT="arivien-foods-release" if os.getenv("ARIVIEN_RELEASE_TEST")=="1" else "arivien-foods"
 import subprocess
 import sys
 import time
@@ -160,7 +162,7 @@ print(json.dumps({
 """
     script = "from collections import Counter\n" + script
     proc = subprocess.run(
-        ["docker", "exec", "-i", "arivien-foods-orders-1", "python", "-c", script],
+        ["docker", "exec", "-i", PROJECT+"-orders-1", "python", "-c", script],
         input=json.dumps(order_ids),
         capture_output=True, text=True, timeout=300,
     )

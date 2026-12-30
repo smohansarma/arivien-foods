@@ -2,10 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
-export COMPOSE_PROJECT_NAME=arivien-foods COMPOSE_PARALLEL_LIMIT=2
+project=arivien-foods
+if [[ ${ARIVIEN_RELEASE_TEST:-0} == 1 ]]; then
+  project=arivien-foods-release
+  export ARIVIEN_NET=10.244.192
+fi
+export COMPOSE_PROJECT_NAME="$project" COMPOSE_PARALLEL_LIMIT=2
 unset COMPOSE_PROFILES COMPOSE_FILE
 mkdir -p .local
-dc(){ docker compose -p arivien-foods -f compose.yaml "$@"; }
+dc(){ docker compose -p "$project" -f compose.yaml "$@"; }
 full(){ dc --profile mail "$@"; }
 waitup(){ dc up --wait --wait-timeout 1200 "$@"; }
 py(){
