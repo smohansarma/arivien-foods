@@ -1,0 +1,9 @@
+.local/
+.env*
+__pycache__/
+*.pyc
+.venv/
+qa/*.json*
+qa/*.csv
+qa/*.log
+qa/REPORT.md

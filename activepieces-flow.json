@@ -1,0 +1,57 @@
+{
+  "displayName": "Arivien Foods | Confirm and fulfil orders",
+  "trigger": {
+    "displayName": "Chatwoot order event",
+    "name": "trigger",
+    "type": "PIECE_TRIGGER",
+    "valid": true,
+    "lastUpdatedDate": "2026-12-30T00:00:00.000Z",
+    "settings": {
+      "pieceName": "@activepieces/piece-webhook",
+      "pieceVersion": "0.3.2",
+      "input": {
+        "authType": "none",
+        "authFields": {}
+      },
+      "propertySettings": {},
+      "triggerName": "catch_webhook"
+    },
+    "nextAction": {
+      "displayName": "Process the approved event and notify the customer",
+      "name": "step_1",
+      "type": "PIECE",
+      "valid": true,
+      "lastUpdatedDate": "2026-12-30T00:00:00.000Z",
+      "settings": {
+        "pieceName": "@activepieces/piece-http",
+        "pieceVersion": "0.13.8",
+        "input": {
+          "method": "POST",
+          "url": "http://orders:8040/run",
+          "headers": {},
+          "queryParams": {},
+          "authType": "NONE",
+          "authFields": {},
+          "body_type": "json",
+          "body": {
+            "data": "{{trigger}}"
+          },
+          "failureMode": "continue_none",
+          "response_is_binary": false
+        },
+        "propertySettings": {},
+        "actionName": "send_request",
+        "errorHandlingOptions": {
+          "retryOnFailure": {
+            "value": false
+          },
+          "continueOnFailure": {
+            "value": false
+          }
+        }
+      }
+    }
+  },
+  "schemaVersion": "29",
+  "notes": []
+}

@@ -1,0 +1,102 @@
+{
+  "Chicken biryani": {
+    "price": 240,
+    "recipe": {
+      "rice": 250,
+      "chicken": 125,
+      "oil": 30,
+      "spices": 20
+    }
+  },
+  "Chicken bowl": {
+    "price": 180,
+    "recipe": {
+      "rice": 175,
+      "chicken": 100,
+      "oil": 15,
+      "spices": 10
+    }
+  },
+  "Spiced rice": {
+    "price": 100,
+    "recipe": {
+      "rice": 200,
+      "oil": 10,
+      "spices": 10
+    }
+  },
+  "Coke": {
+    "price": 40,
+    "recipe": {
+      "cola": 1
+    }
+  },
+  "Paneer pulao": {
+    "price": 210,
+    "recipe": {
+      "paneer": 120,
+      "rice": 180,
+      "onion": 25,
+      "tomato": 25,
+      "peas": 25,
+      "spices": 12,
+      "oil": 15,
+      "box": 1
+    }
+  },
+  "Vegetable rice": {
+    "price": 150,
+    "recipe": {
+      "rice": 200,
+      "beans": 40,
+      "carrot": 40,
+      "peas": 30,
+      "pepper": 3,
+      "salt": 2,
+      "oil": 10,
+      "box": 1
+    }
+  },
+  "Mint raita": {
+    "price": 55,
+    "recipe": {
+      "yogurt": 150,
+      "mint": 5,
+      "onion": 20,
+      "salt": 2,
+      "cup": 1
+    }
+  },
+  "Lemonade": {
+    "price": 45,
+    "recipe": {
+      "water": 240,
+      "lemon": 1,
+      "sugar": 12,
+      "mint": 3,
+      "cup": 1
+    }
+  },
+  "Masala chai": {
+    "price": 35,
+    "recipe": {
+      "milk": 80,
+      "water": 50,
+      "tea": 4,
+      "sugar": 8,
+      "ginger": 3,
+      "cardamom": 1,
+      "cup": 1
+    }
+  },
+  "Filter coffee": {
+    "price": 50,
+    "recipe": {
+      "milk": 110,
+      "water": 30,
+      "coffee": 8,
+      "sugar": 8,
+      "cup": 1
+    }
+  }
+}
