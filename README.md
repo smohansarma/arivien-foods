@@ -2,17 +2,19 @@
 
 A local cash-on-delivery demo. The kitchen dashboard opens a Chatwoot conversation and sends an event to Activepieces. Its HTTP action calls the order service, which persists state in SQLite, checks InvenTree, creates an Invoice Ninja bill and updates Twenty CRM.
 
-**Private testing preview.** Fresh startup passed. The [validation checkpoint](docs/VALIDATION.md) covers 200 of 500 live scenarios.
+**500/500 live scenarios passed** on 31 December 2026. The [release validation report](docs/VALIDATION.md) covers order outcomes, recovery tests, stock reconciliation and restart checks.
 
 ## Start on Linux
 
-Use Docker Engine with Docker Compose v2.30 or later, Bash, flock, Python 3.10+ with venv, and an internet connection for the initial downloads. Allow roughly 8 GiB of available memory and time for database migrations, static asset preparation and connector downloads. On a busy laptop, allow 30 minutes or longer for first launch. The scripts use installed Python requests or install it in a local virtual environment. Run from the repository root as your normal Docker-enabled user.
+Accept the GitHub invitation and sign in to Git on your machine with the account that received it. Install Git and use Docker Engine with Docker Compose v2.30 or later, Bash, flock, Python 3.10+ with venv, and an internet connection for the initial downloads. Allow roughly 8 GiB of available memory and time for database migrations, static asset preparation and connector downloads. On a busy laptop, allow 30 minutes or longer for first launch. The scripts use installed Python requests or install it in a local virtual environment. Run from the repository root as your normal Docker-enabled user.
 
 ```bash
 git clone https://github.com/smohansarma/arivien-foods.git
 cd arivien-foods
 ./start.sh
 ```
+
+Once startup finishes, open **[Kitchen dashboard](http://localhost:18040)**. Run `./status.sh` to check the services and `./stop.sh` when finished.
 
 The script generates credentials, prepares databases, configures the apps and checks their APIs. The first installation seeds 10 recipes, 25 stock items, three suppliers and three synthetic orders (delivered, unavailable and cancelled). Restarting keeps your data. This is a local demo with privileged accounts, synthetic records and an unauthenticated dashboard. Never publish the ports, expose the webhooks publicly or use real customer data.
 
@@ -26,6 +28,22 @@ The script generates credentials, prepares databases, configures the apps and ch
 | Invoice Ninja | http://localhost:13002 | admin@example.test | invoice-password |
 
 Use a separate browser profile if another installation runs on localhost. Keep the private .local directory and Docker volumes together. Losing either may prevent recovery. This stack uses Compose project arivien-foods. Only run one copy per Docker host. If the default subnet overlaps your network, set ARIVIEN_NET to an unused private /24 prefix (three octets) before first launch and keep it consistent.
+
+## Where the five applications come from
+
+This repository contains the [kitchen dashboard and order service](app/), [startup logic](manage.sh), [configuration generator](configure.py), [Activepieces flow setup](flow.py) and [test suite](qa/). The five applications are maintained separately. You only need to clone Arivien Foods to run the demo.
+
+When you run `./start.sh`, Docker Compose reads [compose.yaml](compose.yaml), downloads missing images from Docker Hub and GitHub Container Registry, and starts them locally. It also starts the database, cache, proxy and worker services. The scripts create local accounts, connect the APIs and publish the workflow. No credentials or databases from the original laptop are needed.
+
+| Upstream source | Image selected in Compose | Role |
+|---|---|---|
+| [Activepieces](https://github.com/activepieces/activepieces) | `ghcr.io/activepieces/activepieces:0.95.0` | Receives events and calls the order service |
+| [Chatwoot](https://github.com/chatwoot/chatwoot) | `chatwoot/chatwoot:v4.21.0` | Customer messages and feedback |
+| [Twenty CRM](https://github.com/twentyhq/twenty) | `twentycrm/twenty:v2.75.0` | People and opportunities |
+| [InvenTree](https://github.com/inventree/InvenTree) | `inventree/inventree:1.8.0` | Ingredients and stock movements |
+| [Invoice Ninja](https://github.com/invoiceninja/invoiceninja) | `invoiceninja/invoiceninja-debian` pinned by SHA-256 digest in Compose | Invoices and cash payments |
+
+To change the order workflow, start with [app/app.py](app/app.py). To change an upstream application itself, build a custom image from its source and update the corresponding services in Compose. The standard installation uses the published Activepieces image.
 
 ## Walkthrough
 

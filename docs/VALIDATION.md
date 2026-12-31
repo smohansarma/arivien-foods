@@ -1,4 +1,8 @@
-# Validation checkpoint
+# Release validation · 31 December 2026
+
+**PASS — 500 of 500 live scenarios.** [Generated test summary](REPORT.md) · [Reproduction steps](TESTING.md)
+
+## Component checks
 
 This records component tests on a Linux laptop. The first-run tests used isolated Docker volumes, credentials, network ranges and ports. The original deployment remained online. No data or integration keys from the original deployment were imported.
 
@@ -19,4 +23,23 @@ The callback used a synthetic unrecognized event and did not create a customer o
 
 A clean checkout at 91f2b52 started successfully using ./start.sh with the release isolation flag. All 16 core containers ran together and the kitchen created delivered, unavailable and cancelled examples.
 
-The saved live results contain 200 passes and zero recorded failures. Smoke (5), integration (20), baseline (50) and moderate (100) completed. The last stage recorded 25 additional passes before the run was stopped by request. The remaining 300 cases are unverified. Final reconciliation, concurrency benchmarks and restart, persistence and mail checks remain outstanding. See TESTING.md for the full procedure. Offline checks are separate.
+The suite resumed from 200 saved passes after a requested stop. The eight in-flight orders were checked before resumption. All 500 unique customer scenarios passed without duplicate invoices, payments or opportunities. Stage totals were 5 smoke, 20 integration, 50 baseline, 100 moderate and 325 full.
+
+### Cross-application results
+
+| System | Evidence |
+|---|---|
+| Order service | 485 QA orders plus 3 original samples. Of the QA orders, 345 were delivered, 100 cancelled and 40 unavailable. Fifteen invalid submissions created no order. |
+| InvenTree | All 25 stock balances matched the ledger. No negative stock or outstanding reservations. |
+| Invoice Ninja | 388 QA invoices, including 43 cancellations, and 345 QA payments. No balance or total mismatches. |
+| Twenty CRM | 485 QA opportunities with matching stages and amounts. |
+| Chatwoot | 485 QA conversations verified, including 30 private manager review notes. |
+| Activepieces | 2,771 of 2,779 workflow runs succeeded. Eight failed during deliberate stock and billing outages. The corresponding recovery scenarios passed. |
+
+Reconciliation found zero issues. All 20 benchmark combinations completed with zero unexpected request errors. The benchmark covered reads and invalid submissions at up to 50 concurrent requests. It does not establish capacity for 500 simultaneous purchases.
+
+### Restart and persistence
+
+The release test checked 19 services with optional mail capture and 16 in core mode. All three Mailpit interfaces returned HTTP 200. Restart and stop/start checks preserved 488 orders, 346 paid orders totalling ₹121,870 including the demo payment, and all 25 stock balances.
+
+An escaping error prevented a second cross-application summary from printing after the last start. The startup API assertions and comparisons of the order board, stock and sample records passed. The test stack was stopped after validation.
