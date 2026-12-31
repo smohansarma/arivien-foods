@@ -1,0 +1,13 @@
+{
+  "services": [{
+    "name": "kitchen",
+    "lane": "frontend",
+    "kind": "shell",
+    "prefix": "/",
+    "auth": "optional",
+    "timeout_ms": 60000,
+    "retry": 0,
+    "blue": ["orders:8040"],
+    "health_path": "/health"
+  }]
+}

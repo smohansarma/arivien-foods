@@ -109,3 +109,9 @@ for name,worker in [('tw-server','false'),('tw-worker','true')]:
         EMAIL_FROM_NAME='Arivien',EMAIL_SMTP_HOST='mailpit',EMAIL_SMTP_PORT=1025,EMAIL_SMTP_NO_TLS='true',
         LOGIC_FUNCTION_TYPE='LOCAL',CODE_INTERPRETER_TYPE='DISABLED',DISABLE_DB_MIGRATIONS=worker,
         DISABLE_CRON_JOBS_REGISTRATION=worker)
+
+# Local credentials only. Never pass the admin password to the proxy.
+edge_auth = dict(JWT_SECRET=secret('edge-jwt'), INTERNAL_TOKEN=secret('edge-internal'))
+env('edge-proxy', **edge_auth)
+env('edge-control', DEMO_PASSWORD=secret('edge-password'), **edge_auth)
+keep('kuma-password','Af7!'+secrets.token_hex(15))

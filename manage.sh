@@ -11,7 +11,7 @@ export COMPOSE_PROJECT_NAME="$project" COMPOSE_PARALLEL_LIMIT=2
 unset COMPOSE_PROFILES COMPOSE_FILE
 mkdir -p .local
 dc(){ docker compose -p "$project" -f compose.yaml "$@"; }
-full(){ dc --profile mail "$@"; }
+full(){ dc --profile mail --profile monitoring --profile edge "$@"; }
 waitup(){ dc up --wait --wait-timeout 1200 "$@"; }
 py(){
   if python3 -c 'import requests' 2>/dev/null; then python3 "$@"
@@ -68,21 +68,50 @@ init(){
   esac
 }
 start(){
-  if [[ ${1:-} == --mail ]]; then full up --wait tw-mailpit cw-mailpit in-mailpit; fi
+  if ((mail)); then full up --wait tw-mailpit cw-mailpit in-mailpit; fi
   for step in twenty inventory chat invoice automation analytics; do echo "Starting $step"; init "$step"; done
   waitup
   dc exec -T orders python -B -c 'import app; assert len(app.balance())==25;app.api(app.cw+"/inboxes");app.api(app.inv+"clients?per_page=1");app.gql("{people(first:1){edges{node{id}}}}");app.api(app.ap+"flags")'
   py samples.py
+  if ((edge)); then
+    full up -d --wait edge-control edge-proxy
+    echo 'Edge http://localhost:18080 | Edge admin http://localhost:19000/admin'
+  fi
+  # Plain start is additive. Only restart deliberately drops omitted profiles.
+  local running
+  running=$(full ps --services --status running)
+  if grep -qx edge-proxy <<<"$running"; then edge=1; fi
+  if grep -qx kuma <<<"$running"; then monitoring=1; fi
+  if ((monitoring)); then
+    full up -d --wait kuma
+    full exec -T kuma node /app/arivien.cjs "$edge" <.local/kuma-password
+    echo 'System health http://localhost:13005'
+  fi
+  printf '{"edge":%d,"monitoring":%d}\n' "$edge" "$monitoring" >.local/runtime/addons.tmp
+  mv .local/runtime/addons.{tmp,json}
   echo 'Kitchen http://localhost:18040 | Analytics http://localhost:18040/analytics | Metabase :13004 | Activepieces :18096 | Twenty :13000 | Chatwoot :13001 | Invoice Ninja :13002 | InvenTree http://127.0.0.1:13003'
   echo 'Local credentials are in .local/*-password. See README.md for usernames.'
 }
 op=$1;shift
+mail=0 edge=0 monitoring=0
+if [[ $op == start || $op == restart ]]; then
+  for arg in "$@"; do
+    case "$arg" in
+      --mail) mail=1 ;;
+      --edge) edge=1 ;;
+      --monitoring) monitoring=1 ;;
+      *) echo "Unknown option: $arg" >&2; exit 2 ;;
+    esac
+  done
+fi
 if [[ $op != monitor && $op != status ]];then
  exec 9>.local/lock
  flock -n 9 || { echo 'Another command is running';exit 1; }
 fi
-if [[ ! -e .local/ap.env || $op == start || $op == restart || $op == component ]];then python3 configure.py; fi
+if [[ ! -e .local/edge-control.env || ! -e .local/ap.env || $op == start || $op == restart || $op == component ]];then python3 configure.py; fi
 full config -q
+# Compile before starting the core or stopping a running installation.
+if ((edge)); then optional/build-edge.sh; fi
 case "$op" in
  start) start "$@";;
  stop) full stop;;

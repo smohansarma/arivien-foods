@@ -3,6 +3,8 @@
 A local cash-on-delivery demo. The kitchen dashboard opens a Chatwoot conversation and sends an event to Activepieces. Its HTTP action calls the order service, which persists state in SQLite, checks InvenTree, creates an Invoice Ninja bill and updates Twenty CRM. An isolated **Metabase OSS + PostgreSQL 16** analytics module synchronizes operational data for executive, sales, customer, inventory and operational reporting.
 
 **Test coverage.** The [previous 16-service release](docs/VALIDATION.md) passed 500 live integration scenarios. This analytics update passed 500 offline scenarios with simulated APIs. [Live analytics checks](docs/ANALYTICS_REPORT.md) cover the six sources, signed dashboards and reconciliation separately. The full live suite was not repeated for this update.
+[Integration roadmap (PDF)](docs/Integration-Roadmap.pdf) covers the current gateway and monitoring setup, a read-only demo and proposed next steps.
+
 
 ## Start on Linux
 
@@ -121,6 +123,12 @@ Run commands from the cloned directory.
 | `./start.sh --mail` or `./restart.sh --mail` | Include all three Mailpit inboxes, bringing the total to 22 services. |
 
 For password reset or email testing, enable mail capture before requesting a message. Open [Twenty mail](http://localhost:18025), [Chatwoot mail](http://localhost:18026) or [Invoice Ninja mail](http://localhost:18027). Use `./restart.sh` to switch back to core mode.
+
+### Optional system health and gateway
+
+Run `./start.sh --monitoring --edge` to include [Uptime Kuma](http://localhost:13005), [Kitchen via Aarambh Edge](http://localhost:18080) and [Edge admin](http://localhost:19000/admin). The two flags work independently. A stopped stack starts with 20 services for monitoring, 21 for Edge, 22 for both, or 25 including mail. Edge builds from pinned Rust source inside Docker on first use. The original Kitchen URL remains available.
+
+See [setup, credentials, resource limits and checks](docs/OPTIONAL.md). These local demo services do not provide production access control. Use `./restart.sh` without flags to return to core services only.
 
 ## Testing and results
 

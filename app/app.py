@@ -11,6 +11,12 @@ def key(name):return Path(os.environ.get('ARIVIEN_KEYS','/keys'),name).read_text
 def opt_key(name):
  try:return key(name)
  except OSError:return ''
+def addons():
+ flags=json.loads(opt_key('addons.json') or '{}')
+ return {name:bool(flags.get(name)) for name in ('monitoring','edge')}
+def kitchen_host(host):
+ return host in ('localhost:18040','127.0.0.1:18040') or (
+  host in ('localhost:18080','127.0.0.1:18080') and addons()['edge'])
 def twenty():return Path(os.environ.get('ARIVIEN_TWENTY','/twenty')).read_text().strip()
 acct,inbox,ident,cwkey=json.loads(key('chat.json'))
 items=json.loads(key('items.json'))
@@ -320,7 +326,8 @@ class Handler(BaseHTTPRequestHandler):
     ev_rows=db.execute('SELECT id,order_id,ts,event_type,from_state,to_state,action,detail FROM order_events WHERE id>? ORDER BY id ASC LIMIT 2000',(since_id,)).fetchall()
     evs=[dict(id=r[0],order_id=r[1],ts=r[2],event_type=r[3],from_state=r[4],to_state=r[5],action=r[6],detail=r[7]) for r in ev_rows]
    return self.send(dict(menu=menu,orders=ords,events=evs))
-  if self.headers.get('Host') not in ('localhost:18040','127.0.0.1:18040'):return self.send({},403)
+  if not kitchen_host(self.headers.get('Host')):return self.send({},403)
+  if path=='/addons':return self.send(addons())
   if path=='/':return self.send((here/'index.html').read_bytes(),200,'text/html; charset=utf-8')
   if path=='/analytics':return self.send((here/'analytics.html').read_bytes(),200,'text/html; charset=utf-8')
   if path=='/analytics/status':
@@ -363,7 +370,7 @@ class Handler(BaseHTTPRequestHandler):
      data=data.get('output',data.get('body',data))
     if not isinstance(data,dict) or not data.get('event'):raise ValueError('Missing event')
     return self.send(run(data['event']))
-   if self.headers.get('Host') not in ('localhost:18040','127.0.0.1:18040') or self.headers.get('X-Kitchen')!='local':return self.send({},403)
+   if not kitchen_host(self.headers.get('Host')) or self.headers.get('X-Kitchen')!='local':return self.send({},403)
    if self.path=='/analytics/sync':return self.send(analytics_fetch('/sync',method='POST',timeout=45))
    if self.path=='/analytics/reconcile':return self.send(analytics_fetch('/reconcile',method='POST',timeout=45))
    with guard:

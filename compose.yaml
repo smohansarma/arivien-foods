@@ -823,7 +823,86 @@ services:
         max-size: 8m
         max-file: '3'
     stop_grace_period: 45s
+  edge-control:
+    profiles: [edge]
+    image: arivien-edge:3e47b3f
+    pull_policy: never
+    command: [edge-control]
+    restart: 'no'
+    env_file: ./.local/edge-control.env
+    environment:
+      BIND: 0.0.0.0:9000
+      CONTROL_ADDR: edge-control:9000
+      REGISTRY_SEED: /etc/edge/registry.json
+      REGISTRY_FILE: /data/registry.json
+      TOKIO_WORKER_THREADS: '1'
+      MALLOC_ARENA_MAX: "2"
+      MALLOC_TRIM_THRESHOLD_: "131072"
+    ports: ["127.0.0.1:19000:9000"]
+    networks: [edge]
+    volumes:
+      - ./optional/registry.json:/etc/edge/registry.json:ro
+      - edge-data:/data
+    mem_limit: 256m
+    memswap_limit: 320m
+    cpus: 0.5
+    logging: &addon-log
+      driver: local
+      options: {max-size: 4m, max-file: '2'}
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:9000/healthz]
+      interval: 30s
+      start_period: 45s
+      start_interval: 3s
+      timeout: 5s
+  edge-proxy:
+    profiles: [edge]
+    image: arivien-edge:3e47b3f
+    pull_policy: never
+    command: [edge-proxy]
+    restart: 'no'
+    depends_on:
+      edge-control: {condition: service_healthy}
+    env_file: ./.local/edge-proxy.env
+    environment:
+      EDGE_LANE: frontend
+      EDGE_LISTEN: 0.0.0.0:8080
+      CONTROL_URL: http://edge-control:9000
+      EDGE_THREADS: '1'
+      HEALTH_INTERVAL_MS: '15000'
+      SYNC_INTERVAL_MS: '5000'
+      RESOLVE_INTERVAL_SECS: '15'
+    ports: ["127.0.0.1:18080:8080"]
+    networks: [edge, events]
+    mem_limit: 96m
+    memswap_limit: 128m
+    cpus: 0.5
+    logging: *addon-log
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:8080/health]
+      interval: 30s
+      start_period: 60s
+      start_interval: 4s
+      timeout: 5s
+  kuma:
+    profiles: [monitoring]
+    image: louislam/uptime-kuma:2@sha256:fd09f16a2ba7e7f46e41938c3bdd3c9be29838b5123f9c5699658316d6a96e8a
+    restart: 'no'
+    ports: ["127.0.0.1:13005:3001"]
+    environment:
+      UPTIME_KUMA_DB_TYPE: sqlite
+      NODE_OPTIONS: --max-old-space-size=192
+    networks: [default, events, cw, tw, in, bi]
+    volumes:
+      - kuma-data:/app/data
+      - ./optional/kuma.cjs:/app/arivien.cjs:ro
+    mem_limit: 320m
+    memswap_limit: 384m
+    cpus: 0.5
+    logging: *addon-log
 volumes:
+  edge-data: {}
+  kuma-data: {}
   data: {}
   automation: {}
   tw-db-data: {}
@@ -838,6 +917,10 @@ volumes:
   bi-pgdata: {}
 name: arivien-foods
 networks:
+  edge:
+    ipam:
+      config:
+      - subnet: ${ARIVIEN_NET:-10.244.191}.192/27
   default:
     ipam:
       config:
