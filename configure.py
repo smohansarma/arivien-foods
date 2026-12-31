@@ -24,10 +24,58 @@ def env(names, **data):
         tmp.write_text(''.join(f'{k}={v}\n' for k,v in data.items()))
         tmp.replace(root/(name+'.env'))
 
-for app in ('ap','chat','inventory','invoice','twenty'):
+for app in ('ap','chat','inventory','invoice','twenty','metabase'):
     keep(app+'-password','Af7!'+secrets.token_hex(15))
 keep('runtime/twenty','')
 env('ap',AP_ENCRYPTION_KEY=secret('ap-key')[:32],AP_JWT_SECRET=secret('ap-jwt'))
+# Analytics & Metabase credentials (all local, ignored by Git)
+bi_pg=secret('bi-postgres-password')
+mb_app_pw=secret('metabase-app-db-password')
+mb_embed_key=secret('metabase-embedding-key')
+an_etl_pw=secret('analytics-etl-password')
+an_ro_pw=secret('analytics-ro-password')
+an_export_tok=secret('analytics-export-token')
+env('bi-db',
+    POSTGRES_USER='postgres',
+    POSTGRES_DB='postgres',
+    POSTGRES_PASSWORD=bi_pg,
+    METABASE_APP_DB_PASSWORD=mb_app_pw,
+    ANALYTICS_ETL_PASSWORD=an_etl_pw,
+    ANALYTICS_RO_PASSWORD=an_ro_pw)
+env('metabase',
+    MB_DB_TYPE='postgres',
+    MB_DB_DBNAME='metabase_app',
+    MB_DB_PORT='5432',
+    MB_DB_USER='metabase_app_user',
+    MB_DB_PASS=mb_app_pw,
+    MB_DB_HOST='bi-db',
+    MB_SITE_URL='http://localhost:13004',
+    MB_SITE_NAME='Arivien Foods Analytics',
+    MB_ANON_TRACKING_ENABLED='false',
+    MB_CHECK_FOR_UPDATES='false',
+    MB_EMBEDDING_SECRET_KEY=mb_embed_key,
+    MB_PASSWORD_COMPLEXITY='normal',
+    MB_SEND_EMAIL_ON_FIRST_LOGIN_FROM_NEW_DEVICE='false',
+    JAVA_TOOL_OPTIONS='-Xmx512m -Xms256m -XX:+UseG1GC -XX:MaxGCPauseMillis=200')
+an_sec=root/'analytics-secrets'
+an_sec.mkdir(mode=0o700,exist_ok=True)
+def write_sec(name,val):
+    p=an_sec/name
+    p.write_text(val)
+    os.chmod(p,0o600)
+write_sec('analytics_etl_password',an_etl_pw)
+write_sec('analytics_export_token',an_export_tok)
+write_sec('ap_password',(root/'ap-password').read_text().strip())
+for fname,sname in [('ap-token','ap_token'),('project','ap_project')]:
+    src=root/fname
+    if src.exists():
+        write_sec(sname,src.read_text().strip())
+# Runtime copies for orders service (read-only mount)
+keep('runtime/analytics-export-token',an_export_tok)
+keep('runtime/metabase-embedding-key',mb_embed_key)
+if not (root/'runtime'/'metabase-dashboards.json').exists():
+    (root/'runtime'/'metabase-dashboards.json').write_text('{}')
+    os.chmod(root/'runtime'/'metabase-dashboards.json',0o600)
 db=secret('invoice-db')
 env('in-db',MYSQL_DATABASE='ninja',MYSQL_USER='ninja',MYSQL_PASSWORD=db,MYSQL_ROOT_PASSWORD=secret('mysql-root'))
 env('in-app',APP_DEBUG='false',APP_ENV='production',APP_NAME='Invoice Ninja',

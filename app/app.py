@@ -1,13 +1,16 @@
 """Single-process local demo. SQLite persists order state and one-time event receipts."""
-import os,sqlite3,json,uuid,secrets,time,re,threading,hashlib
+import os,sqlite3,json,uuid,secrets,time,re,threading,hashlib,hmac,base64
 from pathlib import Path
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-from urllib.parse import quote,urlsplit
+from urllib.parse import quote,urlsplit,parse_qs
 from datetime import datetime,timezone
 
 def key(name):return Path(os.environ.get('ARIVIEN_KEYS','/keys'),name).read_text().strip()
+def opt_key(name):
+ try:return key(name)
+ except OSError:return ''
 def twenty():return Path(os.environ.get('ARIVIEN_TWENTY','/twenty')).read_text().strip()
 acct,inbox,ident,cwkey=json.loads(key('chat.json'))
 items=json.loads(key('items.json'))
@@ -17,6 +20,9 @@ inv='http://in-web/api/v1/'
 ap='http://activepieces/api/v1/'
 stock='http://proxy/api/stock/'
 tw='http://tw-server:3000/graphql'
+analytics_url=os.environ.get('ARIVIEN_ANALYTICS_URL','http://analytics-sync:8050')
+metabase_internal=os.environ.get('ARIVIEN_METABASE_INTERNAL','http://metabase:3000')
+metabase_public=os.environ.get('ARIVIEN_METABASE_PUBLIC','http://localhost:13004')
 here=Path(__file__).parent
 menu=json.loads((here/'menu.json').read_text())
 def api(url,body=None,method=None):
@@ -46,6 +52,49 @@ db=sqlite3.connect(os.environ.get('ARIVIEN_DB','/data/orders.db'),isolation_leve
 db.execute('PRAGMA journal_mode=WAL')
 db.execute('PRAGMA busy_timeout=5000')
 db.execute('CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,doc TEXT)')
+db.execute('CREATE TABLE IF NOT EXISTS order_events(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT,ts REAL,event_type TEXT,from_state TEXT,to_state TEXT,action TEXT,detail TEXT)')
+def record_event(order_id,event_type,from_state=None,to_state=None,action=None,detail=None):
+ try:
+  db.execute('INSERT INTO order_events(order_id,ts,event_type,from_state,to_state,action,detail) VALUES(?,?,?,?,?,?,?)',
+             (order_id,time.time(),event_type,from_state,to_state,action,str(detail)[:240] if detail else None))
+ except Exception:pass
+def export_order(o):
+ email=(o.get('email') or '').strip().lower()
+ phone=(o.get('phone') or '').strip()
+ name=(o.get('name') or 'Demo customer').strip()
+ norm_name=' '.join(name.lower().split())
+ contact_key=hashlib.sha256(email.encode()).hexdigest()[:24] if email else hashlib.sha256(o['id'].encode()).hexdigest()[:24]
+ # Composite identity (email + normalized name) matches Invoice Ninja client semantics and avoids
+ # collapsing distinct customers who reuse the same demo phone number, while retaining the demo display name and phone suffix.
+ ckey=hashlib.sha256(f'{email}|{norm_name}'.encode()).hexdigest()[:24] if email else contact_key
+ is_syn=('demo' in email or 'example.test' in email or 'demo' in name.lower())
+ out={k:v for k,v in info(o).items() if k not in ('phone','address','name')}
+ out.update(customer_key=ckey,contact_key=contact_key,display_name=name,phone_last4=phone[-4:] if len(phone)>=4 else None,is_synthetic=is_syn)
+ return out
+def sign_metabase_embed(dashboard_id,params=None,exp_seconds=600):
+ secret=opt_key('metabase-embedding-key')
+ if not secret or not dashboard_id:return None
+ b64=lambda b:base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+ hdr=b64(json.dumps({'alg':'HS256','typ':'JWT'},separators=(',',':')).encode())
+ pld=b64(json.dumps({'resource':{'dashboard':int(dashboard_id)},'params':params or {},'exp':int(time.time())+exp_seconds},separators=(',',':')).encode())
+ msg=(hdr+'.'+pld).encode()
+ sig=b64(hmac.new(secret.encode(),msg,hashlib.sha256).digest())
+ return hdr+'.'+pld+'.'+sig
+def metabase_dashboards():
+ raw=opt_key('metabase-dashboards.json')
+ if not raw:return {}
+ try:return json.loads(raw)
+ except Exception:return {}
+def analytics_fetch(path,method='GET',timeout=4):
+ try:
+  req=Request(analytics_url+path,data=b'{}' if method=='POST' else None,headers={'Content-Type':'application/json','Accept':'application/json'},method=method)
+  with urlopen(req,timeout=timeout) as r:return json.loads(r.read())
+ except Exception as e:return {'online':False,'error':type(e).__name__}
+def metabase_online():
+ try:
+  with urlopen(Request(metabase_internal+'/api/health'),timeout=2) as r:
+   return json.loads(r.read()).get('status')=='ok'
+ except Exception:return False
 def find_order(oid):
  o=next((x for x in allorders() if x['id']==oid),None)
  if not o:raise ValueError('Order not found')
@@ -170,6 +219,7 @@ def process(o,act):
    low=[k for k in o['needs'] if qty[k]<o['needs'][k]*2]
    if low:
     api(cw+'/conversations/'+str(o['conversation'])+'/messages',dict(content='Purchasing review: low stock for '+', '.join(low),message_type='outgoing',private=True))
+    record_event(o['id'],'low_stock_alert',to_state=o['state'],action=act,detail='Low stock: '+', '.join(low))
   except Exception: o['stock_alert']='Review inventory manually'
  if twenty() and act in ('Receive','Confirm','Cancel','Deliver','Sync CRM'):
   try:crm(o)
@@ -189,11 +239,13 @@ def run(event):
  with guard:
   o=next((x for x in allorders() if event and x.get('event')==event),None)
   if not o or not o.get('pending'):return {'ignored':True}
-  act=o.pop('pending');o.pop('event');o['error']='Interrupted. Reconcile records before retry.';o['busy']='';o['last']=act;save(o)
+  act=o.pop('pending');o.pop('event');o['error']='Interrupted. Reconcile records before retry.';o['busy']='';o['last']=act;prev_state=o.get('state');save(o)
   try:
    process(o,act);o['error']='';o['last']=''
+   record_event(o['id'],'state_change',from_state=prev_state,to_state=o.get('state'),action=act)
   except Exception as e:
    o['error']=str(e)[:100];print(o['id'],act,type(e).__name__,o['error'])
+   record_event(o['id'],'error',from_state=prev_state,to_state=o.get('state'),action=act,detail=o['error'])
   save(o)
   if o['error']:raise ValueError(o['error'])
   return {'order':o['id'],'state':o['state']}
@@ -238,6 +290,7 @@ def create(data):
  if not (1<len(name)<=60 and re.fullmatch('[0-9]{10}',phone) and 2<len(address)<=180):raise ValueError('Check demo name, 10-digit phone and delivery address')
  o=dict(id=order,state='New',name=name,phone=phone,email='demo'+phone+'@example.test',address=address,cart=cart,needs=needs,total=30+sum(n*menu[k]['price'] for k,n in cart.items()),created=time.time())
  save(o)
+ record_event(order,'created',to_state='New',detail=f'Total INR {o["total"]}')
  try:chat(o);enqueue(o,'Receive')
  except Exception as e:o.update(error=str(e)[:80],last='Receive');save(o)
  return o
@@ -247,10 +300,45 @@ class Handler(BaseHTTPRequestHandler):
   b=data if isinstance(data,bytes) else json.dumps(data).encode()
   self.send_response(status);self.send_header('Content-Type',typ);self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
  def do_GET(self):
-  if self.path=='/health':return self.send({'online':True})
+  parsed=urlsplit(self.path);path=parsed.path
+  if path=='/health':return self.send({'online':True})
+  if path=='/internal/export':
+   expected=opt_key('analytics-export-token')
+   supplied=self.headers.get('X-Analytics-Token','')
+   if not expected or not hmac.compare_digest(supplied,expected):return self.send({'error':'forbidden'},403)
+   qs=parse_qs(parsed.query)
+   try:since_id=int(qs.get('since_event_id',['0'])[0])
+   except ValueError:since_id=0
+   with guard:
+    last_ts_map={r[0]:r[1] for r in db.execute('SELECT order_id,MAX(ts) FROM order_events GROUP BY order_id').fetchall()}
+    ords=[]
+    for o in allorders():
+     eo=export_order(o)
+     ts_cands=[x for x in (o.get('created'),o.get('queued'),last_ts_map.get(o['id'])) if x]
+     eo['last_event_ts']=max(ts_cands) if ts_cands else None
+     ords.append(eo)
+    ev_rows=db.execute('SELECT id,order_id,ts,event_type,from_state,to_state,action,detail FROM order_events WHERE id>? ORDER BY id ASC LIMIT 2000',(since_id,)).fetchall()
+    evs=[dict(id=r[0],order_id=r[1],ts=r[2],event_type=r[3],from_state=r[4],to_state=r[5],action=r[6],detail=r[7]) for r in ev_rows]
+   return self.send(dict(menu=menu,orders=ords,events=evs))
   if self.headers.get('Host') not in ('localhost:18040','127.0.0.1:18040'):return self.send({},403)
-  if self.path=='/':return self.send((here/'index.html').read_bytes(),200,'text/html; charset=utf-8')
-  if self.path=='/board':
+  if path=='/':return self.send((here/'index.html').read_bytes(),200,'text/html; charset=utf-8')
+  if path=='/analytics':return self.send((here/'analytics.html').read_bytes(),200,'text/html; charset=utf-8')
+  if path=='/analytics/status':
+   st=analytics_fetch('/status',timeout=4)
+   st['metabase_online']=metabase_online()
+   st['metabase_url']=metabase_public
+   st['dashboards']=[{'slug':k,'id':v.get('id'),'title':v.get('title'),'embeddable':bool(v.get('embeddable'))} for k,v in metabase_dashboards().items()]
+   return self.send(st)
+  if path.startswith('/analytics/embed/'):
+   slug=path.split('/analytics/embed/',1)[1].strip('/')
+   dmap=metabase_dashboards()
+   entry=dmap.get(slug)
+   if not entry or not entry.get('embeddable'):return self.send({'error':'Dashboard not configured for embedding'},404)
+   if not metabase_online():return self.send({'error':'Metabase is currently offline'},503)
+   tok=sign_metabase_embed(entry['id'])
+   if not tok:return self.send({'error':'Embedding key not configured'},503)
+   return self.send({'slug':slug,'title':entry.get('title'),'url':f'{metabase_public}/embed/dashboard/{tok}#bordered=false&titled=false','expires_in':600})
+  if path=='/board':
    with guard:
     rows=[]
     for o in allorders():
@@ -260,7 +348,7 @@ class Handler(BaseHTTPRequestHandler):
      elif twenty() and o.get('crm')!=o['state']:actions=actions+['Sync CRM']
      rows.append(dict(info(o),actions=actions))
     return self.send(dict(menu=menu,orders=rows,crm=bool(twenty()),account=acct))
-  if self.path=='/stock':
+  if path=='/stock':
    try:return self.send(balance())
    except Exception:return self.send({},502)
   return self.send({},404)
@@ -276,6 +364,8 @@ class Handler(BaseHTTPRequestHandler):
     if not isinstance(data,dict) or not data.get('event'):raise ValueError('Missing event')
     return self.send(run(data['event']))
    if self.headers.get('Host') not in ('localhost:18040','127.0.0.1:18040') or self.headers.get('X-Kitchen')!='local':return self.send({},403)
+   if self.path=='/analytics/sync':return self.send(analytics_fetch('/sync',method='POST',timeout=45))
+   if self.path=='/analytics/reconcile':return self.send(analytics_fetch('/reconcile',method='POST',timeout=45))
    with guard:
     if self.path=='/feedback':
      o=find_order(data.get('id'))
@@ -286,7 +376,10 @@ class Handler(BaseHTTPRequestHandler):
      url=pub+'/'+quote(o['source'],safe='')+'/conversations/'+str(o['conversation'])+'/messages'
      api(url,{'content':'Meal rating: '+str(score)+'/5'})
      o['rating']=score;save(o)
-     if score<=2:api(cw+'/conversations/'+str(o['conversation'])+'/messages',dict(content='Manager review requested for low feedback',message_type='outgoing',private=True))
+     record_event(o['id'],'rating',to_state=o['state'],detail=f'Rating {score}/5')
+     if score<=2:
+      api(cw+'/conversations/'+str(o['conversation'])+'/messages',dict(content='Manager review requested for low feedback',message_type='outgoing',private=True))
+      record_event(o['id'],'manager_review',to_state=o['state'],detail=f'Low rating {score}/5')
      return self.send({'rating':score})
     if self.path=='/messages':
      o=find_order(data.get('id'))
@@ -298,6 +391,7 @@ class Handler(BaseHTTPRequestHandler):
      act=data.get('action')
      if act=='Resend' and o.get('pending'):o['queued']=time.time();save(o)
      elif act=='Retry' and o.get('error') and not o.get('pending'):
+      record_event(o['id'],'retry',from_state=o.get('state'),action=o.get('last'),detail='Manual retry initiated')
       if o['last']=='Receive':chat(o)
       if o['state'] in ('Confirmed','Cancelled','Unavailable','Preparing','Ready','Dispatched','Paid','Delivered','Review') and o['last'] not in states.get(o['state'],[]) and o['last']!='Sync CRM':
        reply(o,'Order status: '+o['state']);o['error']='';save(o);return self.send(info(o))

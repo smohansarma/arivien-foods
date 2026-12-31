@@ -1,5 +1,7 @@
 # Release validation · 31 December 2026
 
+> Historical evidence for the pre-analytics stack. See [current analytics checks](ANALYTICS_REPORT.md) for the 19-service configuration.
+
 **PASS — 500 of 500 live scenarios.** [Generated test summary](REPORT.md) · [Reproduction steps](TESTING.md)
 
 ## Component checks

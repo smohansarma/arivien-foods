@@ -47,17 +47,33 @@ init(){
   automation)
     waitup activepieces
     py bootstrap.py ap
-    py flow.py ;;
+    py flow.py
+    python3 configure.py ;;
+  analytics)
+    python3 configure.py
+    dc build analytics-sync
+    # The temporary Postgres initialization server only accepts Unix sockets.
+    # Wait for the final TCP server before replaying idempotent grants.
+    dc up -d bi-db
+    local ready=false
+    for _ in $(seq 1 120); do
+      if dc exec -T bi-db pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then ready=true; break; fi
+      sleep 1
+    done
+    if [[ $ready != true ]]; then echo "Analytics database startup timed out" >&2; return 1; fi
+    dc exec -T bi-db bash /docker-entrypoint-initdb.d/10-init-analytics.sh
+    waitup orders bi-db analytics-sync metabase
+    py analytics/setup_metabase.py ;;
   *) exit 2 ;;
   esac
 }
 start(){
   if [[ ${1:-} == --mail ]]; then full up --wait tw-mailpit cw-mailpit in-mailpit; fi
-  for step in twenty inventory chat invoice automation; do echo "Starting $step"; init "$step"; done
+  for step in twenty inventory chat invoice automation analytics; do echo "Starting $step"; init "$step"; done
   waitup
   dc exec -T orders python -B -c 'import app; assert len(app.balance())==25;app.api(app.cw+"/inboxes");app.api(app.inv+"clients?per_page=1");app.gql("{people(first:1){edges{node{id}}}}");app.api(app.ap+"flags")'
   py samples.py
-  echo 'Kitchen http://localhost:18040 | Activepieces :18096 | Twenty :13000 | Chatwoot :13001 | Invoice Ninja :13002 | InvenTree http://127.0.0.1:13003'
+  echo 'Kitchen http://localhost:18040 | Analytics http://localhost:18040/analytics | Metabase :13004 | Activepieces :18096 | Twenty :13000 | Chatwoot :13001 | Invoice Ninja :13002 | InvenTree http://127.0.0.1:13003'
   echo 'Local credentials are in .local/*-password. See README.md for usernames.'
 }
 op=$1;shift

@@ -673,6 +673,7 @@ services:
     - cw
     - tw
     - in
+    - bi
     volumes:
     - ./app:/app:ro
     - ./.local/runtime:/keys:ro
@@ -706,6 +707,122 @@ services:
         condition: service_healthy
       proxy:
         condition: service_healthy
+  bi-db:
+    image: postgres:16
+    command:
+    - postgres
+    - -c
+    - shared_buffers=64MB
+    - -c
+    - work_mem=4MB
+    - -c
+    - max_connections=40
+    - -c
+    - effective_cache_size=192MB
+    env_file:
+    - path: ./.local/bi-db.env
+      format: raw
+    volumes:
+    - bi-pgdata:/var/lib/postgresql/data
+    - ./analytics/init-db.sh:/docker-entrypoint-initdb.d/10-init-analytics.sh:ro
+    networks:
+    - bi
+    restart: 'no'
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U postgres -d postgres >/dev/null && PGPASSWORD="$$ANALYTICS_ETL_PASSWORD" psql -h 127.0.0.1 -U analytics_etl -d arivien_analytics -c "SELECT 1" >/dev/null
+      interval: 30s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+      start_interval: 5s
+    mem_limit: 384m
+    memswap_limit: 512m
+    cpus: 0.6
+    logging:
+      driver: local
+      options:
+        max-size: 8m
+        max-file: '3'
+  analytics-sync:
+    build:
+      context: ./analytics
+      dockerfile: Dockerfile
+    depends_on:
+      bi-db:
+        condition: service_healthy
+    environment:
+      ANALYTICS_DB_HOST: bi-db
+      ANALYTICS_DB_PORT: '5432'
+      ANALYTICS_DB_NAME: arivien_analytics
+      ANALYTICS_DB_USER: analytics_etl
+      ORDERS_URL: http://orders:8040
+      SYNC_INTERVAL_SECONDS: '30'
+      RECONCILE_INTERVAL_SECONDS: '300'
+      SYNC_HTTP_PORT: '8050'
+    volumes:
+    - ./.local/runtime:/keys:ro
+    - ./.local/runtime/twenty:/twenty:ro
+    - ./.local/analytics-secrets:/secrets:ro
+    networks:
+    - bi
+    - default
+    - events
+    - cw
+    - tw
+    - in
+    restart: 'no'
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request;urllib.request.urlopen("http://127.0.0.1:8050/health")
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 5s
+    mem_limit: 160m
+    memswap_limit: 224m
+    cpus: 0.4
+    logging:
+      driver: local
+      options:
+        max-size: 8m
+        max-file: '3'
+  metabase:
+    image: metabase/metabase:v0.64.15
+    depends_on:
+      bi-db:
+        condition: service_healthy
+    env_file:
+    - path: ./.local/metabase.env
+      format: raw
+    ports:
+    - 127.0.0.1:13004:3000
+    networks:
+    - bi
+    restart: 'no'
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - curl -sf http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
+      start_interval: 10s
+    mem_limit: 1152m
+    memswap_limit: 1408m
+    cpus: 1.2
+    logging:
+      driver: local
+      options:
+        max-size: 8m
+        max-file: '3'
+    stop_grace_period: 45s
 volumes:
   data: {}
   automation: {}
@@ -718,6 +835,7 @@ volumes:
   in-public_data: {}
   in-storage_data: {}
   orders: {}
+  bi-pgdata: {}
 name: arivien-foods
 networks:
   default:
@@ -740,6 +858,10 @@ networks:
     ipam:
       config:
       - subnet: ${ARIVIEN_NET:-10.244.191}.128/27
+  bi:
+    ipam:
+      config:
+      - subnet: ${ARIVIEN_NET:-10.244.191}.160/27
 secrets:
   admin_password:
     file: ./.local/invoice-password

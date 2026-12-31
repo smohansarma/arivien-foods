@@ -10,6 +10,12 @@ with tempfile.TemporaryDirectory() as tmp:
     for name,value in [('chat.json','[1,1,"demo","dummy"]'),('items.json','{}'),('twenty','dummy')]:
         Path(tmp,name).write_text(value)
     import app
+    # Same contact, different demo names. Whitespace and case must not split a profile.
+    sample = dict(id='test', email='demo@example.test', phone='0000000001', address='Demo', name='Asha Demo')
+    a, b, c = [app.export_order(dict(sample, name=n)) for n in ('Asha Demo',' ASHA  demo ','Bala Demo')]
+    assert a['customer_key']==b['customer_key']!=c['customer_key']
+    assert a['contact_key']==c['contact_key']
+    assert not {'name','phone','address','email','token'} & a.keys()
     def api(url,body=None,method=None):
         if url==app.stock+'remove/':return {}
         if url.startswith(app.inv+'payments?'):return {'data':[]}

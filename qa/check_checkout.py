@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory() as tmp:
     os.chdir(tmp)
     assert not Path('.local').exists()
     def run(*cmd):sp.run(cmd,check=True,stdout=sp.DEVNULL)
-    for script in Path('.').glob('*.sh'):
+    for script in Path('.').rglob('*.sh'):
         run('bash','-n',str(script))
         assert os.access(script,os.X_OK)
     run(sys.executable,'configure.py')
@@ -16,5 +16,5 @@ with tempfile.TemporaryDirectory() as tmp:
     assert saved and all(p.read_bytes()==v for p,v in saved.items())
     run(sys.executable,'qa/verify.py')
     run(sys.executable,'qa/generate_data.py')
-    run(sys.executable,'qa/offline.py')
+    sp.run([sys.executable,'qa/offline.py'],check=True)
     print('Clean checkout, configuration stability, isolation and offline checks passed')

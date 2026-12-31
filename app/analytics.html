@@ -1,0 +1,264 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arivien Foods · Analytics</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#183b32;font:15px/1.45 system-ui,sans-serif}
+header{background:#103c30;color:#f6f5ee;padding:18px 5%;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header strong{font:bold 24px Georgia}header i{color:#ecb371}
+nav{display:flex;flex-wrap:wrap;gap:14px;align-items:center}a{color:inherit;text-underline-offset:4px}
+nav a{font-size:13px;text-decoration:none}nav a:hover{text-decoration:underline}
+nav a.active{background:#ecb371;color:#103c30;padding:4px 10px;border-radius:6px;font-weight:700}
+main{max-width:1360px;margin:auto;padding:26px 4%}
+h1,h2,h3,p{margin:0}h1,h2{font-family:Georgia}h1{font-size:34px}h2{font-size:20px}
+.top,.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.top{margin-bottom:18px}.small{font-size:13px;color:#536960}
+.badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tag{display:inline-block;padding:4px 10px;border-radius:20px;background:#e6efe1;font-size:12px;font-weight:600}
+.tag.info{color:#1e3a8a;background:#dbeafe}
+.tag.warn{color:#924014;background:#ffedd6}.tag.off{color:#7f1d1d;background:#fee2e2}
+.rec-detail{margin-top:10px;padding:10px 12px;border-radius:8px;font-size:12px;background:#f4f6f1;border:1px solid #dcdfd3;color:#344e43}
+.rec-detail.warn{background:#fff7ed;border-color:#fed7aa;color:#9a3412}
+.rec-detail.off{background:#fef2f2;border-color:#fecaca;color:#991b1b}
+button,.btn{font:inherit;font-size:13px;font-weight:600;border:none;border-radius:8px;padding:8px 14px;cursor:pointer;background:#166144;color:white;text-decoration:none;display:inline-block}
+button:hover,.btn:hover{background:#154735}button:disabled{opacity:.6}
+.alt{background:#e9efe7;color:#1b493b}.alt:hover{background:#d7e3d4}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
+.kpi{background:#fffefa;border:1px solid #dcdfd3;border-radius:12px;padding:14px 16px}
+.kpi span{font-size:12px;color:#536960;display:block}.kpi b{font-size:24px;font-family:Georgia;display:block;margin-top:2px}
+.card{background:#fffefa;border:1px solid #dcdfd3;border-radius:16px;padding:18px;box-shadow:0 3px 5px #183b3204;margin-bottom:16px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tab{background:#e9efe7;color:#1b493b;padding:8px 14px;border-radius:8px;border:1px solid #ced6c8;font-size:13px;font-weight:600;cursor:pointer}
+.tab.active{background:#103c30;color:#f6f5ee;border-color:#103c30}
+.frame-wrap{border:1px solid #dcdfd3;border-radius:12px;overflow:hidden;background:#ffffff;min-height:680px;position:relative}
+iframe{width:100%;height:780px;border:0;display:block}
+.empty{padding:48px 24px;text-align:center;color:#536960}
+.sources{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.src{font-size:12px;padding:4px 9px;border-radius:6px;background:#f0f3ed;border:1px solid #dcdfd3}
+.src.err{background:#fee2e2;border-color:#fca5a5;color:#7f1d1d}
+.notice{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:14px}
+</style>
+<header>
+  <strong>Arivien <i>Foods</i></strong>
+  <nav>
+    <a href="/">← Kitchen Orders</a>
+    <a href="/analytics" class="active">Analytics</a>
+    <a href="http://localhost:13004" target="_blank">Metabase ↗</a>
+    <a href="http://localhost:13001" target="_blank">Chatwoot ↗</a>
+    <a href="http://localhost:13000" target="_blank">Twenty ↗</a>
+    <a href="http://127.0.0.1:13003" target="_blank">InvenTree ↗</a>
+    <a href="http://localhost:13002" target="_blank">Invoice Ninja ↗</a>
+    <a href="http://localhost:18096" target="_blank">Activepieces ↗</a>
+  </nav>
+</header>
+<main>
+  <div class="top">
+    <div>
+      <h1>Business Intelligence &amp; Analytics</h1>
+      <p class="small">Powered by Metabase OSS + PostgreSQL warehouse · Synthetic demo data &amp; simulated COD payments</p>
+    </div>
+    <div class="badges">
+      <span id="mbBadge" class="tag">Checking Metabase…</span>
+      <span id="syncBadge" class="tag">Checking sync…</span>
+      <span id="recBadge" class="tag">Checking reconciliation…</span>
+      <button class="alt" id="syncBtn" onclick="triggerSync()">Sync now</button>
+      <button class="alt" id="recBtn" onclick="triggerReconcile()">Reconcile</button>
+      <a class="btn" id="mbLink" href="http://localhost:13004" target="_blank">Open Metabase ↗</a>
+    </div>
+  </div>
+
+  <div class="notice">
+    <b>Security &amp; Data Notice:</b> Embedded views use short-lived server-signed JWT tokens (Metabase OSS static embedding, 10-minute expiry). No public anonymous links are enabled. Raw customer emails, full phone numbers, and delivery addresses are excluded from the analytics database. Use synthetic records only. Display names and partial phone numbers can identify people even when keys are hashed.
+  </div>
+
+  <div id="kpiGrid" class="kpis"></div>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:10px">
+      <h2>Dashboards</h2>
+      <span id="embedNote" class="small"></span>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="frame-wrap" id="frameWrap">
+      <div class="empty">Loading dashboard…</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <h3>Pipeline &amp; Source Status</h3>
+      <span id="lastSyncText" class="small"></span>
+    </div>
+    <div class="sources" id="sources"></div>
+    <div id="recDetail" class="rec-detail" style="display:none"></div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let currentSlug=null,dashboards=[],embedTimer=null,pollTimer=null,manualBusy=false;
+const fmtINR=n=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
+
+async function getJson(url,opts){
+  const r=await fetch(url,opts);
+  const d=await r.json();
+  return {ok:r.ok,status:r.status,data:d};
+}
+
+function renderKpis(k){
+  if(!k||k.total_orders===undefined){$('kpiGrid').innerHTML='';return;}
+  const cards=[
+    ['Total orders',k.total_orders],
+    ['Completed',k.completed_orders],
+    ['Order value',fmtINR(k.total_order_value)],
+    ['Collected (COD sim.)',fmtINR(k.collected_payments)],
+    ['Outstanding',fmtINR(k.outstanding_payments)],
+    ['Avg order value',fmtINR(k.avg_order_value)],
+    ['Cancel rate',k.cancellation_rate_pct+'%'],
+    ['Low-stock items',k.low_stock_items],
+    ['Avg rating',k.avg_rating?k.avg_rating+'/5':'—'],
+  ];
+  $('kpiGrid').innerHTML=cards.map(([l,v])=>`<div class="kpi"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('');
+}
+
+async function loadEmbed(slug){
+  currentSlug=slug;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.slug===slug));
+  clearTimeout(embedTimer);
+  const wrap=$('frameWrap');
+  wrap.innerHTML='<div class="empty">Loading '+esc(slug)+' dashboard…</div>';
+  try{
+    const {ok,data}=await getJson('/analytics/embed/'+encodeURIComponent(slug));
+    if(!ok){
+      wrap.innerHTML='<div class="empty"><h3>Dashboard unavailable</h3><p style="margin-top:8px">'+esc(data.error||'Unable to load Metabase embed')+'</p><p style="margin-top:12px"><a class="btn" href="http://localhost:13004" target="_blank">Open Metabase directly ↗</a></p></div>';
+      $('embedNote').textContent='';
+      return;
+    }
+    wrap.innerHTML=`<iframe src="${esc(data.url)}" allowtransparency title="${esc(data.title)}"></iframe>`;
+    $('embedNote').textContent='Signed embed refreshes automatically (expires in '+Math.round((data.expires_in||600)/60)+' min)';
+    // Refresh JWT before expiry
+    embedTimer=setTimeout(()=>loadEmbed(slug),Math.max(60,((data.expires_in||600)-60))*1000);
+  }catch(e){
+    wrap.innerHTML='<div class="empty">Unable to reach analytics endpoint. Order processing is unaffected.</div>';
+  }
+}
+
+function applyReconcileBadge(lr, phase){
+  const rb=$('recBadge'), rd=$('recDetail');
+  if(manualBusy || phase==='synchronizing' || phase==='reconciling'){
+    rb.textContent='Synchronizing…';
+    rb.className='tag info';
+    rd.style.display='block';
+    rd.className='rec-detail';
+    rd.textContent='Pipeline active: '+(phase==='reconciling'?'verifying snapshot consistency across live apps and PostgreSQL…':'synchronizing operational sources before reconciliation…');
+    return;
+  }
+  if(!lr){
+    rb.textContent='Pending verification';
+    rb.className='tag warn';
+    rd.style.display='none';
+    return;
+  }
+  const st=(lr.status||'').toLowerCase();
+  const snapTxt=lr.sync_run_id?('sync run #'+lr.sync_run_id):'latest snapshot';
+  const tsTxt=lr.checked_at?new Date(lr.checked_at).toLocaleTimeString():'';
+  const parts=['Verified at '+tsTxt+' against '+snapTxt];
+  if(lr.catchup_sync_used) parts.push('catch-up sync ran');
+  if(st==='match' || st==='ok'){
+    rb.textContent='Reconcile · Match';
+    rb.className='tag';
+    rd.className='rec-detail';
+    parts.push('Orders '+lr.orders_sqlite_count+'/'+lr.orders_analytics_count+', Paid ₹'+Number(lr.analytics_payments_total||0).toLocaleString('en-IN')+', Inventory mismatches 0');
+    if((lr.non_critical_warnings||[]).length) parts.push('Warnings: '+lr.non_critical_warnings.join('; '));
+    rd.textContent=parts.join(' · ');
+    rd.style.display='block';
+  }else if(st==='pending_verification'){
+    rb.textContent='Pending verification';
+    rb.className='tag warn';
+    rd.className='rec-detail warn';
+    const pend=(lr.pending_items||[]);
+    parts.push((lr.pending_count||pend.length)+' in-flight change(s) arrived during sync'+(pend.length?': '+pend.slice(0,5).join(', '):''));
+    rd.textContent=parts.join(' · ');
+    rd.style.display='block';
+  }else if(st==='source_unavailable'){
+    rb.textContent='Source unavailable';
+    rb.className='tag off';
+    rd.className='rec-detail off';
+    const unav=(lr.unavailable_sources||[]).map(u=>u.source+' ('+u.error+')');
+    parts.push('Unavailable: '+(unav.join(', ')||'critical source'));
+    rd.textContent=parts.join(' · ');
+    rd.style.display='block';
+  }else{
+    const cnt=lr.issues_count||(lr.issues||[]).length;
+    rb.textContent='Mismatch · '+cnt+' issue(s)';
+    rb.className='tag off';
+    rd.className='rec-detail off';
+    parts.push('Mismatch details: '+((lr.issues||[]).slice(0,6).join(' | ')||'inspect reconciliation_runs'));
+    rd.textContent=parts.join(' · ');
+    rd.style.display='block';
+  }
+}
+
+function schedulePoll(ms){
+  clearTimeout(pollTimer);
+  pollTimer=setTimeout(loadStatus,ms);
+}
+
+async function loadStatus(){
+  try{
+    const {data:s}=await getJson('/analytics/status');
+    $('mbLink').href=s.metabase_url||'http://localhost:13004';
+    const mb=$('mbBadge');
+    if(s.metabase_online){mb.textContent='Metabase · Online';mb.className='tag';}
+    else{mb.textContent='Metabase · Offline';mb.className='tag off';}
+
+    const phase=s.pipeline_phase||'idle';
+    const sb=$('syncBadge');
+    if(manualBusy || phase==='synchronizing' || phase==='reconciling'){
+      sb.textContent='Synchronizing…';sb.className='tag info';
+      $('lastSyncText').textContent='Active phase: '+phase+' (interval '+s.sync_interval_seconds+'s)';
+    }else if(s.online){
+      const ls=s.last_sync;
+      sb.textContent=ls?('Sync · '+ls.status.toUpperCase()):'Sync · Ready';
+      sb.className=(ls&&ls.status==='failed')?'tag off':(ls&&ls.status==='partial')?'tag warn':'tag';
+      $('lastSyncText').textContent=ls?('Last sync: '+new Date(ls.finished_at||ls.started_at).toLocaleTimeString()+' ('+ls.duration_ms+' ms, run #'+(ls.run_id||'?')+', interval '+s.sync_interval_seconds+'s)'):'Interval: '+s.sync_interval_seconds+'s';
+    }else{sb.textContent='Sync · Offline';sb.className='tag off';$('lastSyncText').textContent='Analytics sync service unavailable';}
+
+    applyReconcileBadge(s.online?s.last_reconcile:null, s.online?phase:'offline');
+
+    renderKpis(s.kpis);
+    const srcs=s.sources||[];
+    $('sources').innerHTML=srcs.length?srcs.map(x=>`<span class="src ${x.status==='ok'?'':'err'}"><b>${esc(x.source)}</b>: ${esc(x.status)} (${x.records_synced} rows)${x.last_error?' · '+esc(x.last_error):''}</span>`).join(''):'<span class="small">Waiting for initial sync…</span>';
+
+    const nextD=(s.dashboards||[]).filter(d=>d.embeddable);
+    if(nextD.length && JSON.stringify(nextD)!==JSON.stringify(dashboards)){
+      dashboards=nextD;
+      $('tabs').innerHTML=dashboards.map(d=>`<button class="tab" data-slug="${esc(d.slug)}" onclick="loadEmbed('${esc(d.slug)}')">${esc(d.title)}</button>`).join('');
+      if(!currentSlug || !dashboards.some(d=>d.slug===currentSlug)){loadEmbed(dashboards[0].slug);}
+    }else if(!nextD.length && !currentSlug){
+      $('frameWrap').innerHTML='<div class="empty"><h3>Dashboards not provisioned yet</h3><p style="margin-top:8px">Run <code>bash manage.sh component analytics</code> after Metabase finishes starting.</p></div>';
+    }
+    schedulePoll((manualBusy || phase!=='idle')?3000:10000);
+  }catch(e){
+    $('syncBadge').textContent='Analytics · Unavailable';$('syncBadge').className='tag off';
+    $('recBadge').textContent='Source unavailable';$('recBadge').className='tag off';
+    schedulePoll(10000);
+  }
+}
+
+async function triggerSync(){
+  if(manualBusy)return;
+  manualBusy=true;
+  const b=$('syncBtn'),rb=$('recBtn');b.disabled=true;rb.disabled=true;b.textContent='Synchronizing…';
+  applyReconcileBadge(null,'synchronizing');
+  $('syncBadge').textContent='Synchronizing…';$('syncBadge').className='tag info';
+  try{await getJson('/analytics/sync',{method:'POST',headers:{'Content-Type':'application/json','X-Kitchen':'local'},body:'{}'});}
+  finally{manualBusy=false;b.disabled=false;rb.disabled=false;b.textContent='Sync now';await loadStatus();if(currentSlug)loadEmbed(currentSlug);}
+}
+async function triggerReconcile(){
+  if(manualBusy)return;
+  manualBusy=true;
+  const b=$('recBtn'),sb=$('syncBtn');b.disabled=true;sb.disabled=true;b.textContent='Verifying…';
+  applyReconcileBadge(null,'reconciling');
+  try{await getJson('/analytics/reconcile',{method:'POST',headers:{'Content-Type':'application/json','X-Kitchen':'local'},body:'{}'});}
+  finally{manualBusy=false;b.disabled=false;sb.disabled=false;b.textContent='Reconcile';await loadStatus();}
+}
+
+loadStatus();
+</script></html>
