@@ -6,7 +6,16 @@ A local cash-on-delivery demo. The kitchen dashboard opens a Chatwoot conversati
 
 ## Start on Linux
 
-Accept the GitHub invitation and sign in to Git on your machine with the account that received it. Install Git and use Docker Engine with Docker Compose v2.30 or later, Bash, flock, Python 3.10+ with venv, and an internet connection for the initial downloads. Allow roughly 8 GiB of available memory and time for database migrations, static asset preparation and connector downloads. On a busy laptop, allow 30 minutes or longer for first launch. The scripts use installed Python requests or install it in a local virtual environment. Run from the repository root as your normal Docker-enabled user.
+Anyone can clone this repository over HTTPS. No GitHub invitation or separate app downloads are needed.
+
+### Requirements
+
+- Linux with Git, Bash, `flock` (util-linux), Python 3.10+ and `venv`.
+- Docker Engine running with Docker Compose v2.30 or later. Your normal user must be able to run `docker info`.
+- Internet access for the initial images, Python dependencies and Activepieces connectors. The scripts use an installed copy of Python `requests` or install it in a local virtual environment.
+- Plan for roughly 8 GiB of available RAM and free local ports listed below. The release was tested on a Linux laptop. Hardware, network speed and image availability affect startup time.
+
+### Clone and run
 
 ```bash
 git clone https://github.com/smohansarma/arivien-foods.git
@@ -14,9 +23,19 @@ cd arivien-foods
 ./start.sh
 ```
 
+Allow **30 minutes or more** on the first launch for image downloads, migrations, static files and connector setup. Later starts reuse local data. Wait for the kitchen URL to appear in the terminal.
+
 Once startup finishes, open **[Kitchen dashboard](http://localhost:18040)**. Run `./status.sh` to check the services and `./stop.sh` when finished.
 
+## What each installation includes
+
 The script generates credentials, prepares databases, configures the apps and checks their APIs. The first installation seeds 10 recipes, 25 stock items, three suppliers and three synthetic orders (delivered, unavailable and cancelled). Restarting keeps your data. This is a local demo with privileged accounts, synthetic records and an unauthenticated dashboard. Never publish the ports, expose the webhooks publicly or use real customer data.
+
+The standard setup starts **16 services**. It includes three examples, not the previous test database. Running the 500 scenarios is optional. Each machine gets its own passwords, API keys, stock, orders and conversations.
+
+### Local sign-in
+
+Read the password file for the app you need on your own machine. For example, use `cat .local/inventory-password` to retrieve the InvenTree password privately. Keep these files, terminal output and any screenshots containing secrets out of shared channels.
 
 | Application | Local address | User | File in .local/ |
 |---|---|---|---|
@@ -45,6 +64,22 @@ When you run `./start.sh`, Docker Compose reads [compose.yaml](compose.yaml), do
 
 To change the order workflow, start with [app/app.py](app/app.py). To change an upstream application itself, build a custom image from its source and update the corresponding services in Compose. The standard installation uses the published Activepieces image.
 
+### How the apps work together
+
+```mermaid
+flowchart TD
+  D[Kitchen dashboard] -->|Submit order or action| O[Order service]
+  O <-->|Order state| S[(SQLite)]
+  O -->|Order event| A[Activepieces]
+  A -->|HTTP callback| O
+  O <-->|Conversation and feedback| C[Chatwoot]
+  O -->|Contact and opportunity| T[Twenty CRM]
+  O <-->|Check and deduct ingredients| I[InvenTree]
+  O <-->|Invoice and payment| N[Invoice Ninja]
+```
+
+The dashboard starts the order. The service creates a Chatwoot thread and sends an event to Activepieces. The callback processes the pending action once. The kitchen operator advances the order through preparation and delivery. The service posts updates to the same conversation.
+
 ## Walkthrough
 
 1. Check rice, oil and spices on the kitchen dashboard. Select one Spiced rice and zero other items. Use synthetic details and choose Send order to Chatwoot. The ₹130 total includes ₹30 delivery.
@@ -57,14 +92,62 @@ Cash and courier assignment are simulated. Activepieces uses an in-memory queue.
 
 ## Commands
 
-See [testing and release checks](docs/TESTING.md) for test scope and recovery.
+Run commands from the cloned directory.
 
-- ./status.sh and ./monitor.sh show this project only. Add --no-stream to monitor for a snapshot.
-- ./stop.sh and ./restart.sh retain volumes. Automatic restart is off.
-- ./start.sh --mail includes Mailpit on ports 18025, 18026 and 18027 for Twenty, Chatwoot and Invoice Ninja. Use ./restart.sh to return to core services.
-- ./seed.sh generates synthetic test inputs locally. It does not submit orders.
-- python3 qa/offline.py after seeding checks the state machine with simulated integrations.
-- ./test.sh runs five live smoke cases. ./test.sh all runs all stages, reconciliation and a concurrency benchmark. Use a dedicated test installation. The suite adds stock, creates orders, invoices and payments and deliberately pauses this project's services during recovery checks. Do not use the dashboard during a run. Keep qa/ outputs for resumption. Results are local to this installation.
-- bash manage.sh component NAME runs a setup step for troubleshooting (twenty, inventory, chat, invoice or automation).
+| Command | What it does |
+|---|---|
+| `./start.sh` | Prepare and start the core services. Run again after a reboot. |
+| `./status.sh` | Show container state, health checks and ports. |
+| `./monitor.sh` | Watch CPU and memory. Use Ctrl+C to exit or add `--no-stream` for a snapshot. |
+| `./stop.sh` | Stop this stack, including mail capture, and keep its volumes. |
+| `./restart.sh` | Restart in core mode. Automatic restart is disabled. |
+| `./start.sh --mail` or `./restart.sh --mail` | Include all three Mailpit inboxes, bringing the total to 19 services. |
+
+For password reset or email testing, enable mail capture before requesting a message. Open [Twenty mail](http://localhost:18025), [Chatwoot mail](http://localhost:18026) or [Invoice Ninja mail](http://localhost:18027). Use `./restart.sh` to switch back to core mode.
+
+## Testing and results
+
+**Use a dedicated test installation.** The live suite creates orders, changes stock, records simulated payments and deliberately pauses services during recovery tests. Avoid manual orders while it runs. For the same baseline as the reported run, test immediately after initial startup, before the walkthrough.
+
+| Command | What it tests |
+|---|---|
+| `./seed.sh` | Generate 500 synthetic input cases locally without submitting orders. |
+| `python3 qa/offline.py` | After seeding, check order logic with simulated APIs. Use `.local/env/bin/python` if startup installed requests there. |
+| `./test.sh` | Run five live smoke cases against the running stack. |
+| `./test.sh all` | Run all stages, reconcile records and benchmark selected requests. Saved passing cases are skipped on resume. |
+| `./test.sh retry-failed` | Retry failed scenarios after reviewing the source records. |
+
+### Recorded release run · 31 December 2026
+
+| Scenario | Passed |
+|---|---:|
+| Standard deliveries | 300/300 |
+| Cancellation before confirmation | 50/50 |
+| Cancellation after confirmation | 40/40 |
+| Inventory shortage | 40/40 |
+| Invalid requests and transitions | 30/30 |
+| Duplicate handling | 20/20 |
+| Integration failure and recovery | 20/20 |
+| **Total** | **500/500** |
+
+- Fifteen invalid submissions created no orders. The other 485 cases plus three starter orders produced 488 stored orders. Restart checks preserved the orders, payment totals and inventory.
+- All 25 stock balances matched. Reconciliation found zero issues. Eight of 2,779 Activepieces runs failed during deliberate outages. The corresponding recovery tests passed.
+- All 20 benchmark combinations passed with zero unexpected request errors. These measured reads and invalid submissions at up to 50 concurrent requests. They do not establish capacity for 500 simultaneous purchases.
+
+See the [saved report](docs/REPORT.md), [validation details and limitations](docs/VALIDATION.md) and [reproduction checklist](docs/TESTING.md). Your own results appear under `qa/` in `test_results.csv`, `performance_metrics.csv`, `integration_validation.json`, `concurrency_results.csv` and `REPORT.md`. Keep the generated files if resuming a run.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| Docker fails before startup | Check `docker info`, `docker compose version`, Python and available RAM. |
+| A port is already allocated | Check `docker ps` and the local addresses above. Avoid running two copies on the same host. |
+| First startup seems slow | In another terminal, run `./status.sh`. Inspect a service with `docker compose logs --tail=50 tw-server` or substitute `stock`, `cw-rails`, `in-app` or `activepieces`. Keep logs private. |
+| Activepieces is waiting for connectors | Allow the catalog to sync. Check internet access before retrying `./start.sh`. |
+| Another command is running | Wait for the active setup or test command. Avoid starting a second copy. |
+| A setup step failed | After fixing the cause, run `./start.sh` again. For individual setup steps use `bash manage.sh component NAME` with `twenty`, `inventory`, `chat`, `invoice` or `automation`. |
+| An order timed out | Match the order ID in Activepieces, Invoice Ninja, InvenTree and Twenty before retrying. Check for a recorded payment first. |
+
+The repository is public. The running dashboard is intended for local demos only. Keep ports bound to loopback, protect `.local/` and avoid sharing database backups. Removing Docker volumes deletes persistent application data.
 
 The applications run from upstream images under their respective licenses. No existing deployment data is bundled.
